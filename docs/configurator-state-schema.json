@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Modular 3D Configurator State Contract",
+  "description": "Decoupled state representation separating UI options, BOM/SKU rules, and Three.js/glTF node bindings.",
+  "type": "object",
+  "required": ["productId", "selectedOptions", "resolvedNodes", "bomItems"],
+  "properties": {
+    "productId": {
+      "type": "string",
+      "description": "Canonical catalog identifier matching ERP or e-commerce backend."
+    },
+    "selectedOptions": {
+      "type": "object",
+      "description": "User-selected option key-value pairs (layout, finish, module variant).",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean"]
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "description": "Evaluated compatibility rules (for disabling invalid combinations or auto-switching dependent parts).",
+      "items": {
+        "type": "object",
+        "required": ["ruleId", "when", "enforce"],
+        "properties": {
+          "ruleId": { "type": "string" },
+          "when": { "type": "object" },
+          "enforce": { "type": "object" }
+        }
+      }
+    },
+    "resolvedNodes": {
+      "type": "array",
+      "description": "Scene-graph directives consumed by the WebGL renderer.",
+      "items": {
+        "type": "object",
+        "required": ["nodeName", "visible"],
+        "properties": {
+          "nodeName": { "type": "string" },
+          "visible": { "type": "boolean" },
+          "materialPresetId": { "type": "string" },
+          "transform": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "rotationY": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "bomItems": {
+      "type": "array",
+      "description": "Resolved bill-of-materials entries sent to quote request or storefront cart.",
+      "items": {
+        "type": "object",
+        "required": ["sku", "qty"],
+        "properties": {
+          "sku": { "type": "string" },
+          "qty": { "type": "integer", "minimum": 1 },
+          "finishCode": { "type": "string" }
+        }
+      }
+    }
+  }
+}
