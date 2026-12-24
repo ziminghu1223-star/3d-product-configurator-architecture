@@ -1,37 +1,182 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Modular 3D Configurator State Contract",
-  "description": "Decoupled state representation separating UI options, BOM/SKU rules, and Three.js/glTF node bindings.",
+  "title": "Modular 3D Configurator State & Rule Contract",
+  "description": "Decoupled state representation separating UI options, deterministic configuration rules (dependency, exclusion, assembly, and rule-based spatial interference), overall X/Y/Z dimensions, itemized pricing, BOM/SKU output, and Three.js/glTF node bindings. Note: spatialInterferenceRules model explicit engineering clearance and slot-occupancy rules rather than automated real-time CAD geometric interference analysis.",
   "type": "object",
-  "required": ["productId", "selectedOptions", "resolvedNodes", "bomItems"],
+  "required": [
+    "productId",
+    "selectedOptions",
+    "rules",
+    "overallDimensions",
+    "pricing",
+    "resolvedNodes",
+    "bomItems"
+  ],
   "properties": {
     "productId": {
       "type": "string",
-      "description": "Canonical catalog identifier matching ERP or e-commerce backend."
+      "description": "Canonical catalog identifier matching storefront, quote system, or backend catalog."
     },
     "selectedOptions": {
       "type": "object",
-      "description": "User-selected option key-value pairs (layout, finish, module variant).",
+      "description": "User-selected option key-value pairs (frame size, layout, finish, left/right attachments, module variants).",
       "additionalProperties": {
         "type": ["string", "number", "boolean"]
       }
     },
-    "constraints": {
-      "type": "array",
-      "description": "Evaluated compatibility rules (for disabling invalid combinations or auto-switching dependent parts).",
-      "items": {
-        "type": "object",
-        "required": ["ruleId", "when", "enforce"],
-        "properties": {
-          "ruleId": { "type": "string" },
-          "when": { "type": "object" },
-          "enforce": { "type": "object" }
+    "rules": {
+      "type": "object",
+      "description": "Deterministic configuration rule sets evaluated outside the WebGL renderer.",
+      "properties": {
+        "dependencyRules": {
+          "type": "array",
+          "description": "Dependency rules requiring prerequisite base frames, adapters, or supporting components when an option is selected.",
+          "items": {
+            "type": "object",
+            "required": ["ruleId", "when", "requires"],
+            "properties": {
+              "ruleId": { "type": "string" },
+              "when": { "type": "object" },
+              "requires": { "type": "object" },
+              "autoApply": {
+                "type": "boolean",
+                "description": "Whether the UI auto-selects the required prerequisite or blocks selection with an explanation."
+              },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "exclusionRules": {
+          "type": "array",
+          "description": "Mutual exclusion rules preventing incompatible options or variants from being active simultaneously.",
+          "items": {
+            "type": "object",
+            "required": ["ruleId", "optionA", "optionB"],
+            "properties": {
+              "ruleId": { "type": "string" },
+              "optionA": { "type": "object" },
+              "optionB": { "type": "object" },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "assemblyRules": {
+          "type": "array",
+          "description": "Structural assembly rules binding child modules to named parent mount sockets, side slots, or orientation constraints.",
+          "items": {
+            "type": "object",
+            "required": ["ruleId", "parentNode", "mountSlot", "allowedModules"],
+            "properties": {
+              "ruleId": { "type": "string" },
+              "parentNode": { "type": "string" },
+              "mountSlot": { "type": "string" },
+              "allowedModules": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "offsetMm": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Deterministic [x, y, z] mount offset in millimeters."
+              }
+            }
+          }
+        },
+        "spatialInterferenceRules": {
+          "type": "array",
+          "description": "Rule-based spatial interference checks (declared slot occupancy, minimum clearance zones, and swing/reach envelopes derived from engineering specifications). Distinct from automated CAD geometric B-Rep or mesh-boolean collision analysis.",
+          "items": {
+            "type": "object",
+            "required": ["ruleId", "zoneId", "conflictingOptions", "validationMode"],
+            "properties": {
+              "ruleId": { "type": "string" },
+              "zoneId": {
+                "type": "string",
+                "description": "Named physical clearance zone or envelope identifier (e.g., left-upright-outer-clearance)."
+              },
+              "conflictingOptions": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 2
+              },
+              "minClearanceMm": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Minimum required clearance in millimeters specified by engineering tolerances."
+              },
+              "validationMode": {
+                "type": "string",
+                "enum": ["slot-occupancy", "clearance-envelope", "parametric-bound"],
+                "description": "Deterministic rule evaluation method (not live CAD geometric intersection)."
+              },
+              "reason": { "type": "string" }
+            }
+          }
         }
+      }
+    },
+    "overallDimensions": {
+      "type": "object",
+      "description": "Resolved overall external product dimensions computed from active options and engineering dimension tables.",
+      "required": ["unit", "coordinateSystem", "widthX", "heightY", "depthZ", "source", "validationMethod"],
+      "properties": {
+        "unit": {
+          "type": "string",
+          "enum": ["mm", "cm", "m", "in"],
+          "description": "Explicit measurement unit for widthX, heightY, and depthZ."
+        },
+        "coordinateSystem": {
+          "type": "string",
+          "const": "right-handed-y-up",
+          "description": "Aligned with glTF 2.0: +X = width (left-to-right), +Y = height (bottom-to-top), +Z = depth (back-to-front)."
+        },
+        "widthX": { "type": "number", "minimum": 0 },
+        "heightY": { "type": "number", "minimum": 0 },
+        "depthZ": { "type": "number", "minimum": 0 },
+        "source": {
+          "type": "string",
+          "enum": ["engineering-spec-table", "parametric-rule-formula", "precomputed-assembly-bounds"],
+          "description": "Authoritative source used to derive the displayed X/Y/Z dimensions."
+        },
+        "validationMethod": {
+          "type": "string",
+          "enum": ["rule-engine-sum", "envelope-union", "lookup-table"],
+          "description": "How overall dimensions are verified against the active configuration."
+        }
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "description": "Itemized pricing breakdown separated into base product price and per-option deltas.",
+      "required": ["currency", "basePrice", "optionPrices", "totalPrice"],
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217 currency code (e.g., USD, EUR, CNY)."
+        },
+        "basePrice": { "type": "number", "minimum": 0 },
+        "optionPrices": {
+          "type": "array",
+          "description": "Itemized option price adjustments applied on top of basePrice.",
+          "items": {
+            "type": "object",
+            "required": ["optionKey", "optionValue", "deltaPrice"],
+            "properties": {
+              "optionKey": { "type": "string" },
+              "optionValue": { "type": ["string", "number", "boolean"] },
+              "sku": { "type": "string" },
+              "deltaPrice": { "type": "number" }
+            }
+          }
+        },
+        "totalPrice": { "type": "number", "minimum": 0 }
       }
     },
     "resolvedNodes": {
       "type": "array",
-      "description": "Scene-graph directives consumed by the WebGL renderer.",
+      "description": "Scene-graph directives consumed by the WebGL / Three.js renderer.",
       "items": {
         "type": "object",
         "required": ["nodeName", "visible"],
@@ -46,7 +191,8 @@
                 "type": "array",
                 "items": { "type": "number" },
                 "minItems": 3,
-                "maxItems": 3
+                "maxItems": 3,
+                "description": "Scene-space [x, y, z] position in meters (glTF right-handed Y-up)."
               },
               "rotationY": { "type": "number" }
             }
